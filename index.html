@@ -27,7 +27,7 @@
     <button type="button" data-act="next" aria-label="Nächster Monat">›</button>
   </div>
 </header>
-<main id="view" tabindex="-1"></main>
+<main id="view" tabindex="-1"><div class="loading" role="status"><span class="spin" aria-hidden="true"></span>Lädt …</div></main>
 <nav class="tabs" id="tabs" aria-label="Hauptnavigation">
   <button type="button" data-tab="overview"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 109 9h-9z"/><path d="M15 3.5A9 9 0 0120.5 9H15z"/></svg></span>Übersicht</button>
   <button type="button" data-tab="tx"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6a7 7 0 100 12"/><path d="M4 10h9M4 14h9"/></svg></span>Buchungen</button>
@@ -42,5 +42,6 @@
 <script src="news.js"></script>
 <script src="hilfe.js" data-app="Finanzrechner" data-accent="#0f766e" data-bottom="150" defer></script>
 <script src="push.js" data-app="Finanzrechner" defer></script>
+<script src="ziehen.js"></script>
 </body>
 </html>

@@ -143,7 +143,22 @@ function calcMonth(m) {
 
 /* ---------- UI-Helfer ---------- */
 let toastT;
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
+// Hinweis unten; mit undo gibt es einen Knopf „Rückgängig“ (bleibt dann länger stehen)
+function toast(msg, undo) {
+  const t = $('#toast'); t.textContent = msg;
+  if (undo) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Rückgängig';
+    b.addEventListener('click', () => { clearTimeout(toastT); t.classList.remove('show'); undo(); }, { once: true });
+    t.append(b);
+  }
+  t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), undo ? 6000 : 2600);
+}
+// Löschen mit „Rückgängig“: das Element kommt an seine alte Stelle zurück
+function removeWithUndo(list, id, what) {
+  const i = state[list].findIndex(x => x.id === id); if (i < 0) return;
+  const [gone] = state[list].splice(i, 1); save(); render();
+  toast(what + ' gelöscht', () => { state[list].splice(Math.min(i, state[list].length), 0, gone); save(); render(); toast('Wiederhergestellt'); });
+}
 const names = () => state.settings.names;
 const personLabel = p => p === 'joint' ? 'Gemeinsam' : names()[p === 'p1' ? 0 : 1];
 const signed = e => (e.type === 'income' ? 1 : -1) * monthly(e);
@@ -191,7 +206,7 @@ function splitText() {
   return 'nach Einkommen (im jeweiligen Monat)';
 }
 function emptyState() {
-  return `<div class="card empty"><h2>Willkommen</h2><p>Noch keine Einträge. Lege Einnahmen und Ausgaben an – alle Daten bleiben nur auf diesem Gerät.</p>
+  return `<div class="card empty"><div class="empty-ico" aria-hidden="true">🌱</div><h2>Willkommen</h2><p>Noch keine Einträge. Lege Einnahmen und Ausgaben an – die Daten liegen nur in eurer privaten Cloud und auf euren Geräten.</p>
   <div class="actions" style="justify-content:center"><button class="btn primary" data-act="new">Ersten Eintrag anlegen</button><button class="btn" data-act="import">Backup importieren</button></div></div>`;
 }
 const fab = () => '<button class="fab" data-act="new" aria-label="Neuer Eintrag">+</button>';
@@ -302,7 +317,7 @@ function viewSettings() {
   <label for="pct">Anteil ${esc(s.names[0])} in % (nur „Individuell“)</label><input id="pct" inputmode="numeric" value="${s.p1pct}"></div>
   <div class="card"><h2>Konto</h2><p class="small mute">Angemeldet als ${esc(window.Cloud ? Cloud.user() : '')}. Die Daten werden automatisch zwischen euren Geräten abgeglichen.</p><div class="actions"><button class="btn" data-act="logout">Abmelden</button></div></div>
   <div class="card"><h2>Backup</h2><p class="small mute">Daten liegen in eurer privaten Cloud und in diesem Browser. Letztes Backup: ${esc(last)}. Sichere regelmäßig – z. B. in iCloud Drive oder per AirDrop an die Partnerin.</p>
-  <div class="actions"><button class="btn primary" data-act="export">Backup exportieren</button><button class="btn" data-act="import">Backup importieren</button></div></div>
+  <div class="actions"><button class="btn primary" data-act="export">Backup exportieren</button><button class="btn" data-act="import">Backup importieren</button><button class="btn" data-act="csv">Buchungen als Tabelle</button></div></div>
   <div class="card"><h2>Hinweise</h2><p class="small mute">iPhone: In Safari „Teilen“ → „Zum Home-Bildschirm“. Die installierte App hat einen eigenen Speicher – Daten dort per Backup-Import übernehmen. Safari kann Daten nach längerer Nichtnutzung löschen; Backups schützen davor.</p></div>
   <div class="card"><h2>Daten</h2><div class="actions"><button class="btn danger" data-act="wipe">Alle Daten löschen</button></div></div>
   <p class="small mute" style="text-align:center">Finanzrechner v1 · private Cloud, kein Tracking</p>`;
@@ -310,12 +325,21 @@ function viewSettings() {
 
 /* ---------- Rendern ---------- */
 const TITLES = { overview: 'Übersicht', tx: 'Buchungen', entries: 'Plan', year: 'Jahr', goals: 'Abos & Ziele', settings: 'Mehr' };
+let lastTab = null;
 function render() {
+  // Beim Reiterwechsel bauen sich Karten gestaffelt auf, Diagramme wachsen ein (nicht bei jedem Neuzeichnen)
+  const fresh = lastTab !== ui.tab; lastTab = ui.tab;
   $('#view').innerHTML = { overview: viewOverview, tx: viewTx, entries: viewEntries, year: viewYear, goals: viewGoals, settings: viewSettings }[ui.tab]();
   $('#title').textContent = TITLES[ui.tab];
   $('#monthlabel').textContent = ui.tab === 'year' ? ui.month.slice(0, 4) : monthName(ui.month);
   $('#monthnav').classList.toggle('hidden', ui.tab === 'settings');
   document.querySelectorAll('#tabs button').forEach(b => { if (b.dataset.tab === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  if (fresh) {
+    const v = $('#view');
+    [...v.children].forEach((n, i) => n.style.setProperty('--i', Math.min(i, 10)));
+    v.classList.remove('intro'); void v.offsetWidth; v.classList.add('intro');
+    clearTimeout(render.t); render.t = setTimeout(() => v.classList.remove('intro'), 1000);
+  }
 }
 const dlg = $('#dlg');
 function openDialog(html) { dlg.innerHTML = '<div class="dlg">' + html + '</div>'; if (!dlg.open) dlg.showModal(); }
@@ -421,6 +445,24 @@ function submitDeposit() {
   if (isNaN(v)) return toast('Ungültiger Betrag');
   g.saved = round2(g.saved + v); save(); closeDialog(); render();
 }
+// Alle Buchungen als Tabelle (CSV mit Semikolon, Excel-tauglich mit Umlauten)
+function exportCsv() {
+  const feld = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
+  const namen = (p) => (p === 'p1' ? state.settings.names[0] : p === 'p2' ? state.settings.names[1] : 'Gemeinsam');
+  const zeilen = [['Datum', 'Art', 'Person', 'Betrag', 'Kategorie', 'Ort', 'Notiz'].map(feld).join(';')]
+    .concat([...state.txs].sort((a, b) => a.date.localeCompare(b.date)).map(t => [
+      t.date, t.kind === 'income' ? 'Einnahme' : 'Ausgabe', namen(t.person),
+      t.amount.toFixed(2).replace('.', ','), t.category, t.shop, t.note
+    ].map(feld).join(';')));
+  const blob = new Blob(['﻿' + zeilen.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `buchungen-${todayStr()}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  toast(`${state.txs.length} Buchungen exportiert`);
+}
+
 async function exportData() {
   const stamp = new Date().toISOString().slice(0, 10);
   state.lastBackup = new Date().toISOString(); save();
@@ -461,16 +503,17 @@ document.addEventListener('click', ev => {
     case 'edit': entryForm(id); break;
     case 'close': closeDialog(); break;
     case 'dup': { const e = state.entries.find(x => x.id === id); if (e) { state.entries.push({ ...e, id: uid(), name: (e.name + ' (Kopie)').slice(0, 80) }); save(); closeDialog(); render(); toast('Dupliziert'); } break; }
-    case 'del': confirmDialog('Eintrag wirklich löschen?', 'Löschen', () => { state.entries = state.entries.filter(x => x.id !== id); save(); render(); }); break;
+    case 'del': confirmDialog('Eintrag wirklich löschen?', 'Löschen', () => removeWithUndo('entries', id, 'Eintrag')); break;
     case 'goal': goalForm(id || null); break;
-    case 'goaldel': confirmDialog('Sparziel wirklich löschen?', 'Löschen', () => { state.goals = state.goals.filter(x => x.id !== id); save(); render(); }); break;
+    case 'goaldel': confirmDialog('Sparziel wirklich löschen?', 'Löschen', () => removeWithUndo('goals', id, 'Sparziel')); break;
     case 'deposit': depositDialog(id); break;
     case 'newtx': txForm(null); break;
     case 'edittx': txForm(id); break;
-    case 'deltx': confirmDialog('Buchung wirklich löschen?', 'Löschen', () => { state.txs = state.txs.filter(x => x.id !== id); save(); render(); }); break;
+    case 'deltx': confirmDialog('Buchung wirklich löschen?', 'Löschen', () => removeWithUndo('txs', id, 'Buchung')); break;
     case 'receipt': pickReceipt(); break;
     case 'logout': confirmDialog('Abmelden?', 'Abmelden', () => Cloud.logout()); break;
     case 'export': exportData(); break;
+    case 'csv': exportCsv(); break;
     case 'import': importData(); break;
     case 'wipe': confirmDialog('ALLE Einträge, Buchungen und Sparziele auf diesem Gerät löschen? Das kann nicht rückgängig gemacht werden.', 'Alles löschen', () => { state = cleanState({ settings: state.settings }); save(); render(); toast('Alle Daten gelöscht'); }); break;
   }

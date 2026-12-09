@@ -1,11 +1,12 @@
 /* Neuigkeiten-Fenster nach einem Update. Bei jeder spürbaren Änderung NEWS_ID und NEWS ersetzen. */
 (() => {
   'use strict';
-  const NEWS_ID = '2026-11-28-push-nein';
+  const NEWS_ID = '2026-12-09-bewegung';
   const TITLE = 'Neu im Finanzrechner';
   const NEWS = [
-    ['Weniger Rauschen:', 'Sagst du Nein zu den Erinnerungen, verschwindet der Knopf unten links und bleibt weg. Ein Schalter, kein Dauer-Banner.'],
-    ['Neu gefragt:', 'Wer schon Nein gesagt hat, bekommt bei Bedarf einmal ein kurzes Pop-up. Die Entscheidung bleibt immer bei dir.'],
+    ['Rückgängig:', 'Gelöschte Einträge, Buchungen und Sparziele lassen sich direkt im Hinweis unten zurückholen.'],
+    ['Lebendige Diagramme:', 'Ringdiagramm, Budget-Balken und Jahresbalken wachsen beim Öffnen ein; Karten gleiten nacheinander herein.'],
+    ['Aufgeräumt:', 'Kopfzeile passt auch auf schmale iPhones, Datumsfelder laufen nicht mehr aus dem Fenster, Ladeanzeige beim Start.'],
   ];
   const KEY = 'finanzrechner.news';   // je App eigen: alle Apps teilen sich dieselbe Adresse
   try { if (localStorage.getItem(KEY) === NEWS_ID) return; } catch (e) { return; }
