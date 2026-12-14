@@ -65,6 +65,17 @@ function cleanTx(t) {
   };
 }
 const todayStr = () => { const d = new Date(); return nowMonth() + '-' + String(d.getDate()).padStart(2, '0'); };
+const isoOr = v => (typeof v === 'string' && !isNaN(Date.parse(v)) ? v : '');
+function cleanMsg(m) {
+  if (!m || typeof m !== 'object') return null;
+  const text = String(m.text || '').trim().slice(0, 1000);
+  if (!text) return null;
+  return { id: String(m.id || uid()).slice(0, 40), from: m.from === 'p2' ? 'p2' : 'p1', at: isoOr(m.at) || new Date().toISOString(), text };
+}
+function cleanNote(n) {
+  if (!n || typeof n !== 'object') return null;
+  return { id: String(n.id || uid()).slice(0, 40), by: n.by === 'p2' ? 'p2' : 'p1', shared: !!n.shared, title: String(n.title || '').slice(0, 80), body: String(n.body || '').slice(0, 5000), updated: isoOr(n.updated) || new Date().toISOString() };
+}
 function cleanState(d) {
   const s = d && typeof d === 'object' ? d : {};
   const st = s.settings && typeof s.settings === 'object' ? s.settings : {};
@@ -80,7 +91,10 @@ function cleanState(d) {
     entries: (Array.isArray(s.entries) ? s.entries : []).map(cleanEntry).filter(Boolean),
     goals: (Array.isArray(s.goals) ? s.goals : []).map(cleanGoal).filter(Boolean),
     txs: (Array.isArray(s.txs) ? s.txs : []).map(cleanTx).filter(Boolean),
-    lastBackup: typeof s.lastBackup === 'string' && !isNaN(Date.parse(s.lastBackup)) ? s.lastBackup : ''
+    lastBackup: typeof s.lastBackup === 'string' && !isNaN(Date.parse(s.lastBackup)) ? s.lastBackup : '',
+    messages: (Array.isArray(s.messages) ? s.messages : []).map(cleanMsg).filter(Boolean).slice(-300),
+    notes: (Array.isArray(s.notes) ? s.notes : []).map(cleanNote).filter(Boolean).slice(0, 100),
+    seen: { p1: isoOr(s.seen && s.seen.p1), p2: isoOr(s.seen && s.seen.p2) }
   };
 }
 let storageOk = true;
@@ -93,6 +107,11 @@ function save() {
 }
 let state = load();
 const ui = { tab: 'overview', month: nowMonth(), filter: 'all', search: '' };
+/* Wer ist angemeldet? Pan = p1, Tinkerbell = p2 (Login-Name aus cloud.js) */
+const me = () => (String(window.Cloud ? Cloud.user() : '').toLowerCase().startsWith('tinkerbell') ? 'p2' : 'p1');
+const other = p => (p === 'p1' ? 'p2' : 'p1');
+const who = p => state.settings.names[p === 'p1' ? 0 : 1];
+const unreadCount = () => { const m = me(); return state.messages.filter(x => x.from !== m && x.at > (state.seen[m] || '')).length; };
 
 /* ---------- Berechnung ---------- */
 const active = (e, m) => (!e.from || e.from <= m) && (!e.to || e.to >= m);
@@ -315,6 +334,8 @@ function viewSettings() {
   <label><input type="radio" name="mode" value="income" ${s.mode === 'income' ? 'checked' : ''}>Nach Einkommen</label>
   <label><input type="radio" name="mode" value="custom" ${s.mode === 'custom' ? 'checked' : ''}>Individuell</label></div>
   <label for="pct">Anteil ${esc(s.names[0])} in % (nur „Individuell“)</label><input id="pct" inputmode="numeric" value="${s.p1pct}"></div>
+  <div class="card"><h2>Zusammenarbeit</h2><p class="small mute">Nachrichten an den anderen Namen und gemeinsame Notizen.</p><div class="actions"><button class="btn primary" data-tab="msgs">Nachrichten${unreadCount() ? ` (${unreadCount()} neu)` : ''}</button><button class="btn" data-tab="notes">Notizen &amp; Rechnen</button></div></div>
+  <div class="card push-card"><h2>Erinnerungen</h2><p class="small mute">Hinweise aufs Handy, wenn es etwas Neues gibt.</p><div id="push-slot"></div></div>
   <div class="card"><h2>Konto</h2><p class="small mute">Angemeldet als ${esc(window.Cloud ? Cloud.user() : '')}. Die Daten werden automatisch zwischen euren Geräten abgeglichen.</p><div class="actions"><button class="btn" data-act="logout">Abmelden</button></div></div>
   <div class="card"><h2>Backup</h2><p class="small mute">Daten liegen in eurer privaten Cloud und in diesem Browser. Letztes Backup: ${esc(last)}. Sichere regelmäßig – z. B. in iCloud Drive oder per AirDrop an die Partnerin.</p>
   <div class="actions"><button class="btn primary" data-act="export">Backup exportieren</button><button class="btn" data-act="import">Backup importieren</button><button class="btn" data-act="csv">Buchungen als Tabelle</button></div></div>
@@ -323,16 +344,61 @@ function viewSettings() {
   <p class="small mute" style="text-align:center">Finanzrechner v1 · private Cloud, kein Tracking</p>`;
 }
 
+/* ---------- Nachrichten & Notizen ---------- */
+const fmtDT = iso => new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+function markSeen() {
+  const m = me(), latest = state.messages.reduce((a, x) => (x.at > a ? x.at : a), '');
+  if (latest && latest !== state.seen[m]) { state.seen[m] = latest; save(); }
+}
+function viewMsgs() {
+  const m = me();
+  markSeen();
+  const bubbles = state.messages.map(x => {
+    const mine = x.from === m;
+    return `<div class="bubble${mine ? ' mine' : ''}"><div class="small mute">${esc(who(x.from))} · ${esc(fmtDT(x.at))}</div><div>${esc(x.text).replace(/\n/g, '<br>')}</div>${mine ? `<button class="linkbtn" data-act="msgdel" data-id="${esc(x.id)}">Löschen</button>` : ''}</div>`;
+  }).join('');
+  return `<div class="card"><h2>Nachrichten an ${esc(who(other(m)))}</h2>
+  <p class="small mute">Nur in dieser App, z. B.: welche Zahlung oder Rechnung sich geändert hat.</p>
+  <div class="chat" id="chat">${bubbles || '<p class="small mute">Noch keine Nachrichten.</p>'}</div>
+  <form id="mf" class="msgform" autocomplete="off"><textarea id="mtext" rows="2" maxlength="1000" placeholder="Nachricht schreiben …" required></textarea><button class="btn primary" type="submit">Senden</button></form></div>
+  <div class="actions"><button class="btn" data-tab="settings">‹ Zurück zu Mehr</button></div>`;
+}
+const NUM = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
+/* Rechenzeile: nur Zahlen und + - * / ( ) . ; Komma = Dezimal, Punkt mit 3 Ziffern = Tausender */
+function calcLine(line) {
+  let s = String(line).trim();
+  if (!s) return null;
+  s = s.replace(/\.(?=\d{3}(?!\d))/g, '').replace(/,/g, '.');
+  if (!/^[\d\s+\-*/().]+$/.test(s) || !/[+\-*/]/.test(s.replace(/^\s*-/, ''))) return null;
+  try { const v = Function('"use strict";return (' + s + ')')(); return typeof v === 'number' && isFinite(v) ? v : null; } catch (e) { return null; }
+}
+const calcHtml = text => String(text || '').split('\n').filter(l => l.trim()).map(l => {
+  const v = calcLine(l);
+  return `<div class="cl">${esc(l.trim())}${v === null ? '' : ` <span class="cres">= ${NUM.format(v)}</span>`}</div>`;
+}).join('');
+function updateCalc(t) { const out = $(t.id === 'quick' ? '#quick-out' : '#nprev'); if (out) out.innerHTML = calcHtml(t.value); }
+function viewNotes() {
+  const m = me();
+  const list = state.notes.filter(n => n.shared || n.by === m).sort((a, b) => (b.updated > a.updated ? 1 : -1));
+  const cards = list.map(n => `<div class="card"><div class="row"><b>${esc(n.title || '(ohne Titel)')}</b><span class="small mute">${n.shared ? 'Gemeinsam' : 'Nur ' + esc(who(n.by))}</span></div><div class="calc">${calcHtml(n.body) || '<span class="small mute">Leer</span>'}</div><div class="actions"><button class="btn" data-act="note" data-id="${esc(n.id)}">Bearbeiten</button></div></div>`).join('');
+  return `<div class="card"><h2>Schnellrechnung</h2><p class="small mute">Pro Zeile ein Rechenweg, z. B. 1200*0,3 oder 1.500+230+89. Wird nicht gespeichert.</p>
+  <textarea id="quick" rows="3" placeholder="z. B. 1200*0,3"></textarea><div class="calc" id="quick-out"></div>
+  <div class="actions"><button class="btn" data-act="notefromquick">Als Notiz speichern</button></div></div>
+  ${cards}<button class="btn primary block" data-act="note">Neue Notiz</button>
+  <p class="small mute">„Gemeinsam“ sehen beide Konten. Alles andere bleibt bei dir.</p>`;
+}
+
 /* ---------- Rendern ---------- */
-const TITLES = { overview: 'Übersicht', tx: 'Buchungen', entries: 'Plan', year: 'Jahr', goals: 'Abos & Ziele', settings: 'Mehr' };
+const TITLES = { overview: 'Übersicht', tx: 'Buchungen', entries: 'Plan', year: 'Jahr', goals: 'Abos & Ziele', settings: 'Mehr', msgs: 'Nachrichten', notes: 'Notizen' };
 let lastTab = null;
 function render() {
   // Beim Reiterwechsel bauen sich Karten gestaffelt auf, Diagramme wachsen ein (nicht bei jedem Neuzeichnen)
   const fresh = lastTab !== ui.tab; lastTab = ui.tab;
-  $('#view').innerHTML = { overview: viewOverview, tx: viewTx, entries: viewEntries, year: viewYear, goals: viewGoals, settings: viewSettings }[ui.tab]();
+  $('#view').innerHTML = { overview: viewOverview, tx: viewTx, entries: viewEntries, year: viewYear, goals: viewGoals, settings: viewSettings, msgs: viewMsgs, notes: viewNotes }[ui.tab]();
   $('#title').textContent = TITLES[ui.tab];
   $('#monthlabel').textContent = ui.tab === 'year' ? ui.month.slice(0, 4) : monthName(ui.month);
-  $('#monthnav').classList.toggle('hidden', ui.tab === 'settings');
+  $('#monthnav').classList.toggle('hidden', ['settings', 'msgs', 'notes'].includes(ui.tab));
+  if (ui.tab === 'msgs') { const c = $('#chat'); if (c) c.scrollTop = c.scrollHeight; }
   document.querySelectorAll('#tabs button').forEach(b => { if (b.dataset.tab === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   if (fresh) {
     const v = $('#view');
@@ -413,6 +479,33 @@ function depositDialog(id) {
   const g = state.goals.find(x => x.id === id); if (!g) return;
   openDialog(`<h2>Einzahlen: ${esc(g.name)}</h2><form id="df"><label for="d-amt">Betrag (€, negativ = entnehmen)</label><input id="d-amt" inputmode="decimal" required><input type="hidden" id="d-id" value="${esc(g.id)}">
   <div class="actions"><button class="btn primary" type="submit">Buchen</button><button class="btn" type="button" data-act="close">Abbrechen</button></div></form>`);
+}
+
+function noteForm(id, prefill) {
+  const n = id ? state.notes.find(x => x.id === id) : { title: '', body: prefill || '', shared: false };
+  if (!n) return;
+  openDialog(`<h2>${id ? 'Notiz bearbeiten' : 'Neue Notiz'}</h2><form id="nf" autocomplete="off">
+  <label for="n-title">Titel</label><input id="n-title" maxlength="80" value="${esc(n.title)}" placeholder="z. B. Kredit-Vergleich">
+  <label for="nbody">Rechenweg (pro Zeile, z. B. 1200*0,3)</label><textarea id="nbody" rows="6">${esc(n.body)}</textarea>
+  <div class="calc" id="nprev">${calcHtml(n.body)}</div>
+  <label class="check"><input type="checkbox" id="n-shared" ${n.shared ? 'checked' : ''}> Mit dem anderen Konto teilen</label>
+  <div class="actions"><button class="btn primary" type="submit">Speichern</button><button class="btn" type="button" data-act="close">Abbrechen</button>${id ? `<button class="btn danger" type="button" data-act="notedel" data-id="${esc(id)}">Löschen</button>` : ''}</div>
+  <input type="hidden" id="n-id" value="${id ? esc(id) : ''}"></form>`);
+}
+function submitNote() {
+  const id = $('#n-id').value;
+  const old = id ? state.notes.find(x => x.id === id) : null;
+  const n = cleanNote({ id: id || uid(), by: old ? old.by : me(), shared: $('#n-shared').checked, title: $('#n-title').value.trim(), body: $('#nbody').value.replace(/\s+$/, ''), updated: new Date().toISOString() });
+  const i = state.notes.findIndex(x => x.id === id);
+  if (i >= 0) state.notes[i] = n; else state.notes.unshift(n);
+  save(); closeDialog(); render();
+}
+function sendMsg() {
+  const text = $('#mtext').value.trim();
+  if (!text) return;
+  state.messages.push(cleanMsg({ id: uid(), from: me(), at: new Date().toISOString(), text }));
+  state.messages = state.messages.slice(-300);
+  save(); render();
 }
 
 /* ---------- Aktionen ---------- */
@@ -511,19 +604,25 @@ document.addEventListener('click', ev => {
     case 'edittx': txForm(id); break;
     case 'deltx': confirmDialog('Buchung wirklich löschen?', 'Löschen', () => removeWithUndo('txs', id, 'Buchung')); break;
     case 'receipt': pickReceipt(); break;
+    case 'msgdel': confirmDialog('Nachricht wirklich löschen?', 'Löschen', () => { state.messages = state.messages.filter(x => x.id !== id); save(); render(); }); break;
+    case 'note': noteForm(id || null); break;
+    case 'notedel': confirmDialog('Notiz wirklich löschen?', 'Löschen', () => { state.notes = state.notes.filter(x => x.id !== id); save(); closeDialog(); render(); }); break;
+    case 'notefromquick': noteForm(null, $('#quick').value); break;
     case 'logout': confirmDialog('Abmelden?', 'Abmelden', () => Cloud.logout()); break;
     case 'export': exportData(); break;
     case 'csv': exportCsv(); break;
     case 'import': importData(); break;
-    case 'wipe': confirmDialog('ALLE Einträge, Buchungen und Sparziele auf diesem Gerät löschen? Das kann nicht rückgängig gemacht werden.', 'Alles löschen', () => { state = cleanState({ settings: state.settings }); save(); render(); toast('Alle Daten gelöscht'); }); break;
+    case 'wipe': confirmDialog('ALLE Einträge, Buchungen und Sparziele auf diesem Gerät löschen? Das kann nicht rückgängig gemacht werden.', 'Alles löschen', () => { state = cleanState({ settings: state.settings, messages: state.messages, notes: state.notes, seen: state.seen }); save(); render(); toast('Alle Daten gelöscht'); }); break;
   }
 });
 document.addEventListener('submit', ev => {
   ev.preventDefault();
   if (ev.target.id === 'ef') submitEntry(); else if (ev.target.id === 'gf') submitGoal(); else if (ev.target.id === 'df') submitDeposit(); else if (ev.target.id === 'tf') submitTx();
+  else if (ev.target.id === 'mf') sendMsg(); else if (ev.target.id === 'nf') submitNote();
 });
 document.addEventListener('input', ev => {
   const t = ev.target;
+  if (t.id === 'quick' || t.id === 'nbody') { updateCalc(t); return; }
   if (t.id === 'search') { ui.search = t.value; const pos = t.selectionStart; render(); const s = $('#search'); s.focus(); s.setSelectionRange(pos, pos); }
 });
 document.addEventListener('change', ev => {
@@ -536,6 +635,19 @@ document.addEventListener('change', ev => {
   else if (t.id === 'pct') { const v = Number(String(t.value).replace(',', '.')); state.settings.p1pct = isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : 50; save(); render(); }
 });
 dlg.addEventListener('click', ev => { if (ev.target === dlg) closeDialog(); });
+
+/* ---------- Push-Knopf (push.js) ---------- */
+// Schwebt nicht über den Karten, sondern steht unter „Mehr“ → Erinnerungen
+let pushBtn = null;
+function parkPush() {
+  const b = document.querySelector('[data-push-knopf]');
+  if (b) pushBtn = b;
+  if (!pushBtn) return;
+  if (!pushBtn.isConnected && !pushBtn.parentElement) { pushBtn = null; return; }   // von push.js entfernt
+  const slot = document.getElementById('push-slot');
+  if (slot && pushBtn.parentElement !== slot) slot.append(pushBtn);
+}
+new MutationObserver(parkPush).observe(document.body, { childList: true, subtree: true });
 
 /* ---------- Start ---------- */
 render();
