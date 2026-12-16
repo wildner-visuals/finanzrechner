@@ -41,7 +41,9 @@ function cleanEntry(e) {
     interval: has(INTERVALS, e.interval) ? e.interval : 'monthly',
     from: MONTH_RE.test(e.from) ? e.from : '',
     to: MONTH_RE.test(e.to) ? e.to : '',
-    note: String(e.note || '').slice(0, 200)
+    note: String(e.note || '').slice(0, 200),
+    day: Number.isInteger(Number(e.day)) && e.day >= 1 && e.day <= 31 ? Number(e.day) : 0,       // Tag der Abbuchung, 0 = offen
+    dueMonth: Number.isInteger(Number(e.dueMonth)) && e.dueMonth >= 1 && e.dueMonth <= 12 ? Number(e.dueMonth) : 0   // nur bei viertel-/jährlich
   };
 }
 function cleanGoal(g) {
@@ -106,7 +108,7 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); storageOk = true; window.Cloud && Cloud.queuePush(); } catch (e) { storageOk = false; toast('Speichern nicht möglich – bitte Backup exportieren!'); }
 }
 let state = load();
-const ui = { tab: 'overview', month: nowMonth(), filter: 'all', search: '' };
+const ui = { tab: 'overview', month: nowMonth(), filter: 'all', search: '', cal: 'abo', calDay: 0, calMonth: '' };
 /* Wer ist angemeldet? Pan = p1, Tinkerbell = p2 (Login-Name aus cloud.js) */
 const me = () => (String(window.Cloud ? Cloud.user() : '').toLowerCase().startsWith('tinkerbell') ? 'p2' : 'p1');
 const other = p => (p === 'p1' ? 'p2' : 'p1');
@@ -158,6 +160,21 @@ function calcMonth(m) {
   return { p1, p2, joint: { inc: jt.inc + jt.xinc, exp: jt.exp + jt.xexp }, cats, budgets, hasTx,
     inc: p1.inc + p2.inc, exp: p1.exp + p2.exp, sav: p1.sav + p2.sav, fix: p1.fix + p2.fix,
     rest: p1.rest + p2.rest, planRest: p1.planRest + p2.planRest, f1 };
+}
+
+/* Echte Abbuchungen eines Monats: voller Betrag am Tag der Abbuchung, nicht auf Monate verteilt.
+   Vierteljährlich und jährlich richten sich nach dem Abbuchungsmonat, sonst nach „Gültig ab“. */
+function abbuchungen(m, alle) {
+  const [y, mo] = m.split('-').map(Number), letzter = new Date(y, mo, 0).getDate();
+  const mit = [], offen = [];
+  for (const e of state.entries) {
+    if (!(alle ? FIXED_TYPES.includes(e.type) : e.type === 'abo') || !active(e, m)) continue;
+    const schritt = INTERVALS[e.interval][1], basis = e.dueMonth || (e.from ? Number(e.from.slice(5)) : 0);
+    if (schritt > 1 && !basis) { offen.push(e); continue; }
+    if (schritt > 1 && (((mo - basis) % schritt) + schritt) % schritt !== 0) continue;
+    if (!e.day) offen.push(e); else mit.push({ e, tag: Math.min(e.day, letzter) });
+  }
+  return { mit: mit.sort((a, b) => a.tag - b.tag || b.e.amount - a.e.amount), offen, letzter };
 }
 
 /* ---------- UI-Helfer ---------- */
@@ -216,7 +233,21 @@ function viewOverview() {
   h += `<div class="card"><h2>Gemeinsamer Topf</h2><div class="row"><span>Einnahmen</span><span>${fmt(c.joint.inc)}</span></div><div class="row"><span>Ausgaben</span><span>${fmt(-c.joint.exp)}</span></div>
     <div class="small mute">Aufteilung: ${esc(splitText())}</div></div>`;
   h += `<div class="card"><h2>Ausgaben nach Kategorie</h2>${donut(c.cats)}</div>`;
+  h += compareCard(c, m);
   return h;
+}
+/* Vergleich mit dem Vormonat je Kategorie, größte Veränderung zuerst */
+function compareCard(c, m) {
+  const vm = shiftMonth(m, -1), v = calcMonth(vm);
+  if (!Object.values(v.cats).some(x => x > 0.004)) return '';
+  const zeilen = CATS.map((k, i) => ({ k, col: COLORS[i], a: c.cats[k] || 0, b: v.cats[k] || 0 })).filter(x => x.a > 0.004 || x.b > 0.004)
+    .map(x => ({ ...x, d: x.a - x.b })).sort((x, y) => Math.abs(y.d) - Math.abs(x.d) || y.a - x.a);
+  const max = Math.max(...zeilen.map(x => Math.max(x.a, x.b))), sum = c.exp - v.exp;
+  const diff = d => Math.abs(d) < 0.5 ? '<span class="vdiff mute">gleich</span>' : `<span class="vdiff ${d > 0 ? 'neg' : 'pos'}">${d > 0 ? '▲' : '▼'} ${fmt(Math.abs(d))}</span>`;
+  return `<div class="card vergleich"><h2>Vergleich mit ${esc(monthName(vm).split(' ')[0])}</h2>
+    <p class="vsatz">${Math.abs(sum) < 0.5 ? 'Ihr gebt genauso viel aus wie im Vormonat.' : `<b class="${sum > 0 ? 'neg' : 'pos'}">${fmt(Math.abs(sum))} ${sum > 0 ? 'mehr' : 'weniger'}</b> als im Vormonat.`}${m === nowMonth() ? ' <span class="small mute">Der Monat läuft noch.</span>' : ''}</p>
+    ${zeilen.map(x => `<div class="vzeile"><span>${esc(x.k)}</span><b>${fmt(x.a)}</b>${diff(x.d)}<div class="vbalken" aria-hidden="true"><i style="width:${x.a / max * 100}%;background:${x.col}"></i><u style="left:${x.b / max * 100}%"></u></div></div>`).join('')}
+    <p class="small mute">Der Strich im Balken zeigt den Vormonat.</p></div>`;
 }
 function splitText() {
   const s = state.settings, [a, b] = names();
@@ -260,7 +291,7 @@ function budgetsCard(c, withHint) {
   return '<div class="card"><h2>Budgets · ' + esc(monthName(ui.month)) + '</h2>' + c.budgets.map(b => {
     const p = b.budget > 0 ? Math.min(1, b.spent / b.budget) : (b.spent > 0 ? 1 : 0), over = b.spent > b.budget + 0.004, left = b.budget - b.spent;
     return `<div style="padding:6px 0"><div class="row"><span style="color:inherit"><b>${esc(b.e.name)}</b> <span class="tag">${esc(personLabel(b.e.person))}</span></span><span class="${over ? 'neg' : ''}">${fmt(b.spent)} / ${fmt(b.budget)}</span></div>
-    <svg viewBox="0 0 100 3" width="100%" height="8" preserveAspectRatio="none" role="img" aria-label="${pctf.format(p)} verbraucht"><rect width="100" height="3" rx="1.5" fill="currentColor" opacity=".15"/><rect width="${p * 100}" height="3" rx="1.5" fill="${over ? '#dc2626' : '#0f766e'}"/></svg>
+    <svg viewBox="0 0 100 3" width="100%" height="8" preserveAspectRatio="none" role="img" aria-label="${pctf.format(p)} verbraucht"><rect width="100" height="3" rx="1.5" fill="currentColor" opacity=".15"/><rect width="${p * 100}" height="3" rx="1.5" style="fill:${over ? '#dc2626' : 'var(--accent)'}"/></svg>
     <div class="small ${over ? 'neg' : 'mute'}">${over ? 'überzogen um ' + fmt(-left) : 'noch ' + fmt(left) + ' frei'}</div></div>`;
   }).join('') + '</div>';
 }
@@ -304,11 +335,35 @@ function viewYear() {
   <p class="small mute">Berechnet aus den Einträgen und ihren Gültigkeitszeiträumen. Vierteljährliche/jährliche Posten sind auf Monate verteilt. „Sparen“ ist in den Ausgaben enthalten.</p></div>`;
 }
 
+/* Kalender: was wird an welchem Tag abgebucht */
+function calendarCard(m) {
+  const alle = ui.cal === 'alle', { mit, offen, letzter } = abbuchungen(m, alle);
+  const [y, mo] = m.split('-').map(Number), vorne = (new Date(y, mo - 1, 1).getDay() + 6) % 7;
+  const heute = m === nowMonth() ? new Date().getDate() : 0;
+  if (ui.calDay > letzter || ui.calMonth !== m) { ui.calDay = 0; ui.calMonth = m; }
+  const jeTag = {}; mit.forEach(x => { (jeTag[x.tag] = jeTag[x.tag] || []).push(x.e); });
+  const summe = mit.reduce((a, x) => a + x.e.amount, 0), rest = mit.filter(x => x.tag >= heute).reduce((a, x) => a + x.e.amount, 0);
+  const zellen = Array.from({ length: vorne }, () => '<span></span>').join('') + Array.from({ length: letzter }, (_, i) => {
+    const t = i + 1, l = jeTag[t], s = l ? l.reduce((a, e) => a + e.amount, 0) : 0;
+    return `<button type="button" class="ktag ${l ? 'voll' : ''} ${t === heute ? 'heute' : ''} ${t === ui.calDay ? 'an' : ''}" data-act="calday" data-v="${t}" ${l ? '' : 'disabled'} aria-label="${t}. ${esc(monthName(m))}${l ? ', ' + fmt(s) : ''}"><b>${t}</b>${l ? `<small>${Math.round(s).toLocaleString('de-DE')}</small>` : ''}</button>`;
+  }).join('');
+  const liste = ui.calDay ? mit.filter(x => x.tag === ui.calDay) : mit;
+  const zeile = (e, tag) => `<button class="item ${heute && tag && tag < heute ? 'weg' : ''}" data-act="edit" data-id="${esc(e.id)}"><span class="ktagnr">${tag ? tag + '.' : '?'}</span><span class="t"><b>${esc(e.name)}</b><span class="tag">${esc(personLabel(e.person))} · ${esc(INTERVALS[e.interval][0])}${heute && tag === heute ? ' · heute' : ''}</span></span><span class="amt">${fmt(e.amount)}</span></button>`;
+  return `<div class="card kalender"><h2>Abbuchungen · ${esc(monthName(m))}</h2>
+    <div class="chips"><button class="chip" data-act="calart" data-v="abo" aria-pressed="${!alle}">Nur Abos</button><button class="chip" data-act="calart" data-v="alle" aria-pressed="${alle}">Alle Fixkosten</button></div>
+    ${mit.length ? `<div class="ksum"><div><b>${fmt(summe)}</b><span class="small mute">im ganzen Monat</span></div>${heute ? `<div><b>${fmt(rest)}</b><span class="small mute">kommen noch</span></div>` : ''}</div>` : ''}
+    <div class="kgrid">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(x => `<span class="kw">${x}</span>`).join('')}${zellen}</div>
+    ${ui.calDay ? '<button class="btn block" data-act="calday" data-v="0">Ganzen Monat zeigen</button>' : ''}
+    ${liste.map(x => zeile(x.e, x.tag)).join('')}
+    ${offen.length && !ui.calDay ? `<h3 class="kofen">Noch ohne Abbuchungstag (${offen.length})</h3><p class="small mute">Antippen und den Tag eintragen, dann stehen sie im Kalender.</p>${offen.map(e => zeile(e, 0)).join('')}` : ''}
+    ${!mit.length && !offen.length ? `<p class="mute">In diesem Monat wird nichts abgebucht.</p>` : ''}</div>`;
+}
+
 function viewGoals() {
   const m = ui.month;
   const abos = state.entries.filter(e => e.type === 'abo' && active(e, m)).sort((a, b) => monthly(b) - monthly(a));
   const sumM = abos.reduce((s, e) => s + monthly(e), 0);
-  let h = `<div class="card"><h2>Abos · ${esc(monthName(m))}</h2>`;
+  let h = calendarCard(m) + `<div class="card"><h2>Abos im Überblick</h2>`;
   if (!abos.length) h += '<p class="mute">Keine Abos erfasst. Lege Einträge vom Typ „Abo“ an.</p>';
   else {
     h += abos.map(e => `<button class="item" data-act="edit" data-id="${esc(e.id)}"><span class="t"><b>${esc(e.name)}</b><span class="tag">${esc(personLabel(e.person))} · ${fmt(monthly(e))}/Monat</span></span><span class="amt">${fmt(monthly(e) * 12)}<span class="tag">/Jahr</span></span></button>`).join('');
@@ -319,7 +374,7 @@ function viewGoals() {
   h += state.goals.map(g => {
     const p = g.target > 0 ? Math.min(1, Math.max(0, g.saved / g.target)) : 0;
     return `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="row"><span style="color:inherit"><b>${esc(g.name || '(ohne Namen)')}</b></span><span>${fmt(g.saved)} / ${fmt(g.target)}</span></div>
-    <svg viewBox="0 0 100 3" width="100%" height="10" preserveAspectRatio="none" role="img" aria-label="${pctf.format(p)} erreicht"><rect width="100" height="3" rx="1.5" fill="currentColor" opacity=".15"/><rect width="${p * 100}" height="3" rx="1.5" fill="#0f766e"/></svg>
+    <svg viewBox="0 0 100 3" width="100%" height="10" preserveAspectRatio="none" role="img" aria-label="${pctf.format(p)} erreicht"><rect width="100" height="3" rx="1.5" fill="currentColor" opacity=".15"/><rect width="${p * 100}" height="3" rx="1.5" style="fill:var(--accent)"/></svg>
     <div class="actions"><span class="small mute" style="align-self:center">${pctf.format(p)} erreicht</span><button class="btn" data-act="deposit" data-id="${esc(g.id)}">+ Einzahlen</button><button class="btn" data-act="goal" data-id="${esc(g.id)}">Bearbeiten</button></div></div>`;
   }).join('');
   return h + '<button class="btn primary block" data-act="goal">Sparziel hinzufügen</button></div>';
@@ -337,7 +392,7 @@ function viewSettings() {
   <div class="card"><h2>Zusammenarbeit</h2><p class="small mute">Nachrichten an den anderen Namen und gemeinsame Notizen.</p><div class="actions"><button class="btn primary" data-tab="msgs">Nachrichten${unreadCount() ? ` (${unreadCount()} neu)` : ''}</button><button class="btn" data-tab="notes">Notizen &amp; Rechnen</button></div></div>
   <div class="card push-card"><h2>Erinnerungen</h2><p class="small mute">Hinweise aufs Handy, wenn es etwas Neues gibt.</p><div id="push-slot"></div></div>
   <div class="card"><h2>Konto</h2><p class="small mute">Angemeldet als ${esc(window.Cloud ? Cloud.user() : '')}. Die Daten werden automatisch zwischen euren Geräten abgeglichen.</p><div class="actions"><button class="btn" data-act="logout">Abmelden</button></div></div>
-  <div class="card"><h2>Backup</h2><p class="small mute">Daten liegen in eurer privaten Cloud und in diesem Browser. Letztes Backup: ${esc(last)}. Sichere regelmäßig – z. B. in iCloud Drive oder per AirDrop an die Partnerin.</p>
+  <div class="card"><h2>Backup</h2><p class="small mute">Daten liegen in eurer privaten Cloud und in diesem Browser. Letztes Backup: ${esc(last)}. Sichere regelmäßig – z. B. in iCloud Drive oder per AirDrop auf dem anderen Handy.</p>
   <div class="actions"><button class="btn primary" data-act="export">Backup exportieren</button><button class="btn" data-act="import">Backup importieren</button><button class="btn" data-act="csv">Buchungen als Tabelle</button></div></div>
   <div class="card"><h2>Hinweise</h2><p class="small mute">iPhone: In Safari „Teilen“ → „Zum Home-Bildschirm“. Die installierte App hat einen eigenen Speicher – Daten dort per Backup-Import übernehmen. Safari kann Daten nach längerer Nichtnutzung löschen; Backups schützen davor.</p></div>
   <div class="card"><h2>Daten</h2><div class="actions"><button class="btn danger" data-act="wipe">Alle Daten löschen</button></div></div>
@@ -370,7 +425,26 @@ function calcLine(line) {
   if (!s) return null;
   s = s.replace(/\.(?=\d{3}(?!\d))/g, '').replace(/,/g, '.');
   if (!/^[\d\s+\-*/().]+$/.test(s) || !/[+\-*/]/.test(s.replace(/^\s*-/, ''))) return null;
-  try { const v = Function('"use strict";return (' + s + ')')(); return typeof v === 'number' && isFinite(v) ? v : null; } catch (e) { return null; }
+  const v = rechne(s);
+  return v !== null && isFinite(v) ? v : null;
+}
+/* Eigener Rechner mit Punkt vor Strich und Klammern. Function() wäre kürzer, wird aber von der
+   Sicherheitsregel (CSP) der App blockiert. */
+function rechne(text) {
+  const z = text.match(/\d+(?:\.\d+)?|\.\d+|[+\-*/()]/g) || [];
+  if (z.join('') !== text.replace(/\s/g, '')) return null;
+  let i = 0;
+  const wert = () => {
+    const x = z[i++];
+    if (x === '-') return -wert();
+    if (x === '+') return wert();
+    if (x === '(') { const v = strich(); if (z[i++] !== ')') throw 0; return v; }
+    if (x === undefined || !/\d/.test(x)) throw 0;
+    return Number(x);
+  };
+  const punkt = () => { let v = wert(); while (z[i] === '*' || z[i] === '/') v = z[i++] === '*' ? v * wert() : v / wert(); return v; };
+  const strich = () => { let v = punkt(); while (z[i] === '+' || z[i] === '-') v = z[i++] === '+' ? v + punkt() : v - punkt(); return v; };
+  try { const v = strich(); return i === z.length ? v : null; } catch (e) { return null; }
 }
 const calcHtml = text => String(text || '').split('\n').filter(l => l.trim()).map(l => {
   const v = calcLine(l);
@@ -414,7 +488,7 @@ function closeDialog() { if (dlg.open) dlg.close(); }
 /* ---------- Dialoge ---------- */
 function entryForm(id) {
   const e = id ? state.entries.find(x => x.id === id) : null;
-  const d = e || { person: ui.filter === 'p1' || ui.filter === 'p2' ? ui.filter : 'joint', name: '', amount: '', type: 'fix', category: 'Sonstiges', interval: 'monthly', from: '', to: '', note: '' };
+  const d = e || { person: ui.filter === 'p1' || ui.filter === 'p2' ? ui.filter : 'joint', name: '', amount: '', type: 'fix', category: 'Sonstiges', interval: 'monthly', from: '', to: '', note: '', day: 0, dueMonth: 0 };
   const opt = (o, sel) => Object.entries(o).map(([k, v]) => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>${esc(Array.isArray(v) ? v[0] : v)}</option>`).join('');
   openDialog(`<h2>${e ? 'Eintrag bearbeiten' : 'Neuer Eintrag'}</h2><form id="ef" autocomplete="off">
   <label for="f-person">Wer</label><select id="f-person"><option value="p1" ${d.person === 'p1' ? 'selected' : ''}>${esc(names()[0])}</option><option value="p2" ${d.person === 'p2' ? 'selected' : ''}>${esc(names()[1])}</option><option value="joint" ${d.person === 'joint' ? 'selected' : ''}>Gemeinsam</option></select>
@@ -424,11 +498,19 @@ function entryForm(id) {
   <div class="two"><div><label for="f-type">Typ</label><select id="f-type">${opt(TYPES, d.type)}</select></div>
   <div><label for="f-cat">Kategorie</label><select id="f-cat">${CATS.map(c => `<option ${c === d.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div></div>
   <div class="two"><div><label for="f-from">Gültig ab (optional)</label><input id="f-from" type="month" value="${esc(d.from)}"></div><div><label for="f-to">Gültig bis (optional)</label><input id="f-to" type="month" value="${esc(d.to)}"></div></div>
+  <div class="two" id="f-abb"><div><label for="f-day">Abgebucht am (Tag)</label><input id="f-day" inputmode="numeric" maxlength="2" placeholder="z. B. 15" value="${d.day || ''}"></div>
+  <div id="f-duew"><label for="f-due">Im Monat</label><select id="f-due"><option value="0">offen</option>${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${d.dueMonth === i + 1 ? 'selected' : ''}>${esc(new Date(2026, i, 1).toLocaleDateString('de-DE', { month: 'long' }))}</option>`).join('')}</select></div></div>
   <label for="f-note">Notiz</label><input id="f-note" maxlength="200" value="${esc(d.note)}">
   <p class="small mute">Betrag immer positiv eingeben – ob Einnahme oder Ausgabe bestimmt der Typ.</p>
   <div class="actions"><button class="btn primary" type="submit">Speichern</button><button class="btn" type="button" data-act="close">Abbrechen</button>
   ${e ? `<button class="btn" type="button" data-act="dup" data-id="${esc(e.id)}">Duplizieren</button><button class="btn danger" type="button" data-act="del" data-id="${esc(e.id)}">Löschen</button>` : ''}</div>
   <input type="hidden" id="f-id" value="${e ? esc(e.id) : ''}"></form>`);
+  abbuchungsFelder();
+}
+// Abbuchungstag nur bei festen Posten, der Monat nur bei viertel- und jährlichen
+function abbuchungsFelder() {
+  $('#f-abb').hidden = !FIXED_TYPES.includes($('#f-type').value);
+  $('#f-duew').hidden = $('#f-interval').value === 'monthly';
 }
 function goalForm(id) {
   const g = id ? state.goals.find(x => x.id === id) : { name: '', target: '', saved: 0 };
@@ -514,11 +596,12 @@ function submitEntry() {
   if (isNaN(amount) || amount < 0) return toast('Bitte einen gültigen, nicht negativen Betrag eingeben.');
   const from = $('#f-from').value, to = $('#f-to').value;
   if (from && to && from > to) return toast('„Gültig bis“ liegt vor „Gültig ab“.');
-  const type = $('#f-type').value;
+  const type = $('#f-type').value, tagText = $('#f-day').value.trim();
+  if (FIXED_TYPES.includes(type) && tagText && !(/^\d{1,2}$/.test(tagText) && tagText >= 1 && tagText <= 31)) return toast('Der Abbuchungstag liegt zwischen 1 und 31.');
   let cat = $('#f-cat').value;
   if (type === 'sparen') cat = 'Sparen'; else if (type === 'abo' && cat === 'Sonstiges') cat = 'Abos'; else if (type === 'rate' && cat === 'Sonstiges') cat = 'Kredite & Raten';
   const id = $('#f-id').value;
-  const e = cleanEntry({ id: id || uid(), person: $('#f-person').value, name: $('#f-name').value.trim(), amount, type, category: cat, interval: $('#f-interval').value, from, to, note: $('#f-note').value.trim() });
+  const e = cleanEntry({ id: id || uid(), person: $('#f-person').value, name: $('#f-name').value.trim(), amount, type, category: cat, interval: $('#f-interval').value, from, to, note: $('#f-note').value.trim(), day: FIXED_TYPES.includes(type) ? Number(tagText) : 0, dueMonth: $('#f-interval').value === 'monthly' ? 0 : Number($('#f-due').value) });
   const i = state.entries.findIndex(x => x.id === id);
   if (i >= 0) state.entries[i] = e; else state.entries.push(e);
   save(); closeDialog(); render(); toast('Gespeichert');
@@ -592,6 +675,8 @@ document.addEventListener('click', ev => {
     case 'next': ui.month = shiftMonth(ui.month, ui.tab === 'year' ? 12 : 1); render(); break;
     case 'today': ui.month = nowMonth(); render(); break;
     case 'filter': ui.filter = t.dataset.v; render(); break;
+    case 'calart': ui.cal = t.dataset.v; ui.calDay = 0; render(); break;
+    case 'calday': ui.calDay = ui.calDay === Number(t.dataset.v) ? 0 : Number(t.dataset.v); render(); break;
     case 'new': entryForm(null); break;
     case 'edit': entryForm(id); break;
     case 'close': closeDialog(); break;
@@ -627,6 +712,7 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', ev => {
   const t = ev.target;
+  if (t.id === 'f-type' || t.id === 'f-interval') { abbuchungsFelder(); return; }
   const m = /^([tr])-(cat|person|date)$/.exec(t.id || '');
   if (m && dlg.open) { refreshBudgetSelect(m[1]); return; }
   if (ui.tab !== 'settings' || dlg.open) return;

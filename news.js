@@ -1,14 +1,12 @@
 /* Neuigkeiten-Fenster nach einem Update. Bei jeder spürbaren Änderung NEWS_ID und NEWS ersetzen. */
 (() => {
   'use strict';
-  const NEWS_ID = '2026-12-14-zusammenarbeit';
+  const NEWS_ID = '2026-12-17-kalender';
   const TITLE = 'Neu im Finanzrechner';
   const NEWS = [
-    ['Nachrichten:', 'Unter Mehr → Zusammenarbeit könnt ihr euch in der App schreiben, z. B. wenn sich eine Zahlung oder Rechnung ändert.'],
-    ['Notizen & Rechnen:', 'Schnellrechnung mit Rechenweg, Notizen für dich oder gemeinsam mit dem anderen Konto.'],
-    ['Rückgängig:', 'Gelöschte Einträge, Buchungen und Sparziele lassen sich direkt im Hinweis unten zurückholen.'],
-    ['Lebendige Diagramme:', 'Ringdiagramm, Budget-Balken und Jahresbalken wachsen beim Öffnen ein; Karten gleiten nacheinander herein.'],
-    ['Aufgeräumt:', 'Kopfzeile passt auch auf schmale iPhones, Datumsfelder laufen nicht mehr aus dem Fenster, Ladeanzeige beim Start.'],
+    ['Abbuchungs-Kalender:', 'Unter „Abos & Ziele“ siehst du, an welchem Tag was abgebucht wird und wie viel im Monat noch kommt. Trag dafür bei den Posten den Tag ein.'],
+    ['Vergleich mit dem Vormonat:', 'In der Übersicht steht je Kategorie, ob ihr mehr oder weniger ausgebt.'],
+    ['Schnellrechnung repariert:', 'Die Rechenwege in den Notizen zeigen wieder ihr Ergebnis.'],
   ];
   const KEY = 'finanzrechner.news';   // je App eigen: alle Apps teilen sich dieselbe Adresse
   try { if (localStorage.getItem(KEY) === NEWS_ID) return; } catch (e) { return; }
