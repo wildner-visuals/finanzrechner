@@ -72,9 +72,9 @@ details summary{min-height:32px;cursor:pointer}
 .tabs button{font-size:10.5px}
 
 /* ---------- Gestaltung 27.11.2026: Sparschatz – Münzen, Pflanze, ruhiges Petrol ---------- */
-:root{--bg:#f1f5f1;--card:#fffefb;--line:#dde6de;--gold:#d9a02c;--display:"Avenir Next",ui-rounded,system-ui,sans-serif;--shadow:0 1px 2px rgba(11,63,61,.07),0 8px 22px -14px rgba(11,63,61,.32)}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0c1615;--card:#142321;--line:#25393a;--gold:#f2c14e;--shadow:none}}
-:root[data-theme=dark]{--bg:#0c1615;--card:#142321;--line:#25393a;--gold:#f2c14e;--shadow:none}
+:root{--bg:#f1f5f1;--card:#fffefb;--line:#dde6de;--mint:#2f9e8f;--display:"Avenir Next",ui-rounded,system-ui,sans-serif;--shadow:0 1px 2px rgba(11,63,61,.07),0 8px 22px -14px rgba(11,63,61,.32)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0c1615;--card:#142321;--line:#25393a;--mint:#4fc9b6;--shadow:none}}
+:root[data-theme=dark]{--bg:#0c1615;--card:#142321;--line:#25393a;--mint:#4fc9b6;--shadow:none}
 body{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2280%22%20height%3D%2280%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%230f766e%22%20stroke-opacity%3D%22.07%22%20stroke-width%3D%221.5%22%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2222%22%20r%3D%229%22/%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2222%22%20r%3D%225%22/%3E%3Ccircle%20cx%3D%2262%22%20cy%3D%2260%22%20r%3D%226%22/%3E%3C/g%3E%3C/svg%3E")}
 /* Das Titelbild scrollt weg, Überschrift und Monatswahl bleiben oben stehen. */
 .top{top:-124px;max-width:720px;margin:0 auto;border:0;padding-top:calc(136px + env(safe-area-inset-top));
@@ -83,14 +83,14 @@ body{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w
 .top h1{font-size:23px;font-weight:800}
 .card{border-radius:20px;border:1px solid var(--line)}
 .card h2{display:flex;align-items:center;gap:8px;font-size:13px}
-.card h2::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--gold);flex:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 25%,transparent)}
+.card h2::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--mint);flex:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--mint) 25%,transparent)}
 .big{font-size:30px;font-weight:800}
 .btn,.monthnav button{border-radius:999px}
 .btn.primary{box-shadow:0 8px 18px -10px var(--accent)}
 .tabs button span{line-height:0;padding:3px 10px;border-radius:999px}
 .tabs button span svg{width:23px;height:23px}
 .tabs button[aria-current=page] span{background:color-mix(in srgb,var(--accent) 16%,transparent)}
-.bar{height:12px;border-radius:6px}.bar>div{background:linear-gradient(90deg,var(--accent),var(--gold))}
+.bar{height:12px;border-radius:6px}.bar>div{background:linear-gradient(90deg,var(--accent),var(--mint))}
 .empty h2{justify-content:center}
 .fab{box-shadow:0 8px 20px -4px color-mix(in srgb,var(--accent) 60%,transparent)}
 .monthnav #monthlabel{white-space:nowrap;min-width:0;padding:0 14px}
@@ -116,7 +116,7 @@ input[type=date]{min-width:0;max-width:100%}
 .spin{width:20px;height:20px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--accent);animation:fr-spin .8s linear infinite}
 @keyframes fr-spin{to{transform:rotate(360deg)}}
 /* Leerer Zustand freundlicher */
-.empty-ico{width:84px;height:84px;margin:0 auto 6px;display:grid;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--gold) 18%,var(--bg));font-size:42px}
+.empty-ico{width:84px;height:84px;margin:0 auto 6px;display:grid;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--mint) 18%,var(--bg));font-size:42px}
 /* Reiterwechsel: Karten gleiten gestaffelt herein */
 #view.intro>*{animation:fr-in .3s cubic-bezier(.2,.8,.25,1) both;animation-delay:calc(var(--i,0) * 40ms)}
 #view.intro>.fab{animation-name:fr-pop}
@@ -188,9 +188,42 @@ body>[data-push-knopf]{display:none!important}
 .ktag{min-width:0;height:48px;padding:0;border:0;border-radius:12px;background:none;color:var(--mute);font:inherit;font-size:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;font-variant-numeric:tabular-nums}
 .ktag b{font-weight:500}
 .ktag small{font-size:11px;font-weight:700}
-.ktag.voll{background:color-mix(in srgb,var(--gold) 24%,var(--card));color:var(--ink);cursor:pointer}.ktag.voll b{font-weight:700}
+.ktag.voll{background:color-mix(in srgb,var(--mint) 24%,var(--card));color:var(--ink);cursor:pointer}.ktag.voll b{font-weight:700}
 .ktag.heute{box-shadow:inset 0 0 0 2px var(--accent)}
 .ktag.an{background:var(--accent);color:var(--accent-ink)}
 .ktagnr{flex:none;width:34px;font:800 17px/1 var(--display);font-variant-numeric:tabular-nums}
 .item.weg{opacity:.6}
 .kofen{margin:16px 0 2px;font-size:15px}
+
+/* ---------- Optik-Runde 2, 17.12.2026: Petrol und Mint, klare Rangfolge ---------- */
+/* Hauptzahl des Monats hebt sich von allen anderen Karten ab */
+.card.haupt{background:linear-gradient(140deg,#12675f,#0b3f3d);border-color:transparent;color:#fff;padding:18px;box-shadow:0 14px 28px -16px rgba(11,63,61,.7)}
+.haupt h2,.haupt .mute,.haupt .row span:first-child{color:#cfeae3}
+.haupt .big{font-size:40px;line-height:1.1;letter-spacing:-.02em;margin:2px 0 4px;color:#fff}
+.haupt .big.neg{color:#ffc2ba}
+.haupt .small.mute{margin-bottom:10px}
+.haupt .row{border-top:1px solid rgba(255,255,255,.14);padding:8px 0}.haupt .row:last-child{padding-bottom:0}
+/* Überschriften ohne Punkt: Der Punkt stand vor jeder Karte und sagte nichts aus */
+.card h2::before{content:none}
+/* Knöpfe in ruhigem Raster statt zerrissen umgebrochen */
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.actions>.btn{padding:0 8px;font-size:15.5px;min-width:0}
+.actions>.btn:last-child:nth-child(odd),.actions>span{grid-column:1/-1}
+.actions>span~.btn.btn:last-child:nth-child(odd){grid-column:auto}
+.actions>span{justify-self:start}
+/* Auswahl als Felder */
+.radio label{flex:1 1 auto;justify-content:center;padding:0 14px;border:1px solid var(--line);border-radius:999px;white-space:nowrap}
+.radio label:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);font-weight:600}
+input[type=radio],input[type=checkbox]{accent-color:var(--accent);width:20px;height:20px}
+select{-webkit-appearance:none;appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,var(--mute) 50%),linear-gradient(135deg,var(--mute) 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 12px) 50%;background-size:6px 6px;background-repeat:no-repeat}
+input,select,textarea{border-radius:12px}
+.dlg h2{font-size:22px}
+.top{min-height:calc(190px + env(safe-area-inset-top))}
+.ktag.an b,.ktag.an small{color:var(--accent-ink)}
+/* Anmeldung in den Farben der App */
+body #cl{background:var(--bg)!important;color:var(--ink)!important}
+body #cl form{background-color:var(--card)!important;border-radius:24px}
+body #cl h1{font-family:var(--display);font-size:26px}
+body #cl p,body #cl label{color:var(--mute)!important}
+body #cl select,body #cl input{background-color:var(--bg)!important;color:var(--ink)!important;border-color:var(--line)!important}
+body #cl button{background:var(--accent)!important;color:var(--accent-ink)!important;border-radius:999px;min-height:50px}

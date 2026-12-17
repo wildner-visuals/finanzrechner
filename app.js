@@ -5,7 +5,7 @@ const KEY = 'finanzrechner.v1';
 const TYPES = { income: 'Einnahme', fix: 'Fixkosten', abo: 'Abo', rate: 'Rate / Kredit', sparen: 'Sparen', variabel: 'Variabel' };
 const FIXED_TYPES = ['fix', 'abo', 'rate'];
 const CATS = ['Wohnen', 'Energie & Medien', 'Mobilität', 'Versicherung', 'Lebensmittel', 'Abos', 'Kredite & Raten', 'Sparen', 'Freizeit', 'Sonstiges'];
-const COLORS = ['#0f766e', '#2563eb', '#d97706', '#7c3aed', '#16a34a', '#db2777', '#dc2626', '#0891b2', '#ca8a04', '#64748b'];
+const COLORS = ['#0f9488', '#2f6fe0', '#8a6250', '#7c5ce0', '#16a34a', '#b8509a', '#d04545', '#1497b8', '#7d9a2e', '#64748b'];
 const INTERVALS = { monthly: ['Monatlich', 1], quarterly: ['Vierteljährlich', 3], yearly: ['Jährlich', 12] };
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -224,7 +224,7 @@ function viewOverview() {
     <div class="row"><span class="small">davon Anteil Gemeinsam (${pctf.format(p.share)})</span><span class="small">${fmt(p.jInc - p.jExp)}</span></div>
     <div class="row"><span class="small">davon Sparen</span><span class="small">${fmt(p.sav)}</span></div></div>`;
   h += '<div class="actions" style="margin:0 0 12px"><button class="btn primary" data-act="newtx">+ Ausgabe buchen</button><button class="btn" data-act="receipt">Beleg einlesen</button></div>';
-  h += `<div class="card"><h2>Haushalt gesamt · ${esc(monthName(m))}</h2><div class="big ${signCls(c.rest)}">${fmt(c.rest)}</div><div class="small mute">${c.hasTx ? 'Prognose inkl. Buchungen · Plan-Rest ' + fmt(c.planRest) : 'Saldo (Einnahmen − Ausgaben)'}</div>
+  h += `<div class="card haupt"><h2>Haushalt gesamt · ${esc(monthName(m))}</h2><div class="big ${signCls(c.rest)}">${fmt(c.rest)}</div><div class="small mute">${c.hasTx ? 'Prognose inkl. Buchungen · Plan-Rest ' + fmt(c.planRest) : 'Saldo (Einnahmen − Ausgaben)'}</div>
     <div class="row"><span>Einnahmen</span><span>${fmt(c.inc)}</span></div><div class="row"><span>Ausgaben</span><span>${fmt(-c.exp)}</span></div>
     <div class="row"><span>Sparquote</span><span>${c.inc > 0 ? pctf.format(c.sav / c.inc) : '–'}</span></div>
     <div class="row"><span>Fixkostenquote</span><span>${c.inc > 0 ? pctf.format(c.fix / c.inc) : '–'}</span></div></div>`;
@@ -297,7 +297,7 @@ function budgetsCard(c, withHint) {
 }
 function viewTx() {
   const m = ui.month, c = calcMonth(m);
-  let h = '<div class="actions" style="margin:0 0 12px"><button class="btn primary" data-act="newtx">+ Ausgabe buchen</button><button class="btn" data-act="receipt">Beleg einlesen (PDF/Foto)</button></div>';
+  let h = '<div class="actions" style="margin:0 0 12px"><button class="btn primary" data-act="newtx">+ Ausgabe buchen</button><button class="btn" data-act="receipt">Beleg einlesen</button></div>';
   h += budgetsCard(c, true);
   const list = state.txs.filter(t => t.date.slice(0, 7) === m).sort((a, b) => b.date.localeCompare(a.date));
   h += '<div class="card"><h2>Buchungen · ' + esc(monthName(m)) + '</h2>';
@@ -393,7 +393,7 @@ function viewSettings() {
   <div class="card push-card"><h2>Erinnerungen</h2><p class="small mute">Hinweise aufs Handy, wenn es etwas Neues gibt.</p><div id="push-slot"></div></div>
   <div class="card"><h2>Konto</h2><p class="small mute">Angemeldet als ${esc(window.Cloud ? Cloud.user() : '')}. Die Daten werden automatisch zwischen euren Geräten abgeglichen.</p><div class="actions"><button class="btn" data-act="logout">Abmelden</button></div></div>
   <div class="card"><h2>Backup</h2><p class="small mute">Daten liegen in eurer privaten Cloud und in diesem Browser. Letztes Backup: ${esc(last)}. Sichere regelmäßig – z. B. in iCloud Drive oder per AirDrop auf dem anderen Handy.</p>
-  <div class="actions"><button class="btn primary" data-act="export">Backup exportieren</button><button class="btn" data-act="import">Backup importieren</button><button class="btn" data-act="csv">Buchungen als Tabelle</button></div></div>
+  <div class="actions"><button class="btn primary" data-act="export">Exportieren</button><button class="btn" data-act="import">Importieren</button><button class="btn" data-act="csv">Buchungen als Tabelle</button></div></div>
   <div class="card"><h2>Hinweise</h2><p class="small mute">iPhone: In Safari „Teilen“ → „Zum Home-Bildschirm“. Die installierte App hat einen eigenen Speicher – Daten dort per Backup-Import übernehmen. Safari kann Daten nach längerer Nichtnutzung löschen; Backups schützen davor.</p></div>
   <div class="card"><h2>Daten</h2><div class="actions"><button class="btn danger" data-act="wipe">Alle Daten löschen</button></div></div>
   <p class="small mute" style="text-align:center">Finanzrechner v1 · private Cloud, kein Tracking</p>`;
