@@ -172,6 +172,7 @@ body>[data-push-knopf]{display:none!important}
 .linkbtn{border:0;background:none;color:var(--neg);font:inherit;font-size:12px;padding:4px 0}
 .calc{font-variant-numeric:tabular-nums;font-size:15px;margin-top:8px}
 .cl{padding:2px 0}
+.bubble,.cl{overflow-wrap:anywhere}
 .cres{color:var(--pos);font-weight:600}
 .check{display:flex;gap:8px;align-items:center;margin-top:10px}
 .check input{width:auto;min-height:auto}
