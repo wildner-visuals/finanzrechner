@@ -183,6 +183,8 @@ let toastT;
 // Hinweis unten; mit undo gibt es einen Knopf „Rückgängig“ (bleibt dann länger stehen)
 function toast(msg, undo) {
   const t = $('#toast'); t.textContent = msg;
+  // Ein offenes Fenster liegt über der ganzen Seite: dann gehört der Hinweis in das Fenster, sonst sieht man ihn nicht
+  const ort = $('#dlg').open ? $('#dlg') : document.body; if (t.parentElement !== ort) ort.append(t);
   if (undo) {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Rückgängig';
     b.addEventListener('click', () => { clearTimeout(toastT); t.classList.remove('show'); undo(); }, { once: true });
@@ -484,7 +486,7 @@ function render() {
   }
 }
 const dlg = $('#dlg');
-function openDialog(html) { dlg.innerHTML = '<div class="dlg">' + html + '</div>'; if (!dlg.open) dlg.showModal(); }
+function openDialog(html) { if (dlg.contains($('#toast'))) document.body.append($('#toast')); dlg.innerHTML = '<div class="dlg">' + html + '</div>'; if (!dlg.open) dlg.showModal(); }
 function closeDialog() { if (dlg.open) dlg.close(); }
 
 /* ---------- Dialoge ---------- */
@@ -733,6 +735,7 @@ document.addEventListener('change', ev => {
   else if (t.name === 'mode') { state.settings.mode = t.value; save(); toast('Aufteilung gespeichert'); }
   else if (t.id === 'pct') { const v = Number(String(t.value).replace(',', '.')); state.settings.p1pct = isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : 50; save(); render(); }
 });
+dlg.addEventListener('close', () => { if (!dlg.open && dlg.contains($('#toast'))) document.body.append($('#toast')); });
 dlg.addEventListener('click', ev => { if (ev.target === dlg) closeDialog(); });
 
 /* ---------- Push-Knopf (push.js) ---------- */
