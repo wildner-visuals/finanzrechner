@@ -214,7 +214,7 @@ function donut(cats) {
 
 /* ---------- Ansichten ---------- */
 function viewOverview() {
-  if (!state.entries.length) return emptyState();
+  if (!state.entries.length && !state.txs.length) return emptyState();
   const m = ui.month, c = calcMonth(m);
   const [n1, n2] = names().map(esc);
   const days = state.lastBackup ? (Date.now() - Date.parse(state.lastBackup)) / 864e5 : Infinity;
